@@ -1,0 +1,1974 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BloodLink — Live Blood Donor & Recipient Tracker</title>
+  <meta name="description" content="Connects voluntary blood donors and emergency recipients with privacy-first sector discovery and opt-in live tracking after request acceptance." />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://unpkg.com; style-src 'self' 'unsafe-inline' https://unpkg.com; img-src 'self' data: https://*.tile.openstreetmap.org https://tile.openstreetmap.org https://unpkg.com; connect-src 'self' https://unpkg.com; object-src 'none'; base-uri 'self';" />
+  <meta name="referrer" content="strict-origin-when-cross-origin" />
+
+  <!-- Leaflet Map CSS (Free & Open Source, no API key needed) -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+
+  <link rel="stylesheet" href="style.css" />
+
+</head>
+<body>
+  <a href="#mainContent" class="skip-link">Skip to main content</a>
+
+  <div class="disclaimer-bar" role="note" id="disclaimerBar">
+    Privacy &amp; Medical Disclaimer: Exact live location is shared ONLY after a donor accepts a request and taps Share Live Location. Demo Mode does NOT replace hospital screening.
+  </div>
+
+  <header class="site-header">
+    <div class="container">
+      <div class="header-inner">
+        <a href="#mainContent" class="brand" id="brandLink">
+          <span class="brand-icon" aria-hidden="true">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+              <path d="M12 2.5C12 2.5 5 10.2 5 15a7 7 0 0 0 14 0c0-4.8-7-12.5-7-12.5Z" fill="#FFFFFF"/>
+              <path d="M12 11v6M9 14h6" stroke="#C62828" stroke-width="2.2" stroke-linecap="round"/>
+            </svg>
+          </span>
+          <span>
+            <span class="brand-name">BloodLink</span>
+            <span class="demo-pill" id="demoModeBadge">Live Tracker Demo · Islamabad</span>
+          </span>
+        </a>
+
+        <div class="header-actions">
+          <button type="button" class="lang-btn" id="langToggle" aria-label="Switch language between English and Roman Urdu">
+            Roman Urdu
+          </button>
+        </div>
+
+        <nav class="nav-tabs" role="tablist" aria-label="Main sections">
+          <button type="button" role="tab" class="tab-btn" id="nav-find" aria-selected="true" aria-controls="panel-find">
+            Find Blood
+          </button>
+          <button type="button" role="tab" class="tab-btn" id="nav-donor" aria-selected="false" aria-controls="panel-donor">
+            <span>Donor Dashboard</span>
+            <span class="badge-count hidden" id="incomingBadge" aria-label="Pending requests">0</span>
+          </button>
+          <button type="button" role="tab" class="tab-btn" id="nav-guide" aria-selected="false" aria-controls="panel-guide">
+            Compatibility &amp; Guide
+          </button>
+        </nav>
+      </div>
+    </div>
+  </header>
+
+  <section class="hero">
+    <div class="container hero-grid">
+      <div>
+        <h1 id="heroTitle">Find Nearby Blood Donors &amp; Track Live Arrival</h1>
+        <p id="heroSubtitle">
+          Discover compatible donors by approximate sector first (for privacy). Once a donor accepts your request and shares live GPS, track their route and distance directly on the map.
+        </p>
+        <div class="cta-row">
+          <button type="button" class="btn btn-primary" id="heroFindBtn">Find Blood Now</button>
+          <button type="button" class="btn btn-secondary" id="heroDonorBtn">Become a Donor</button>
+        </div>
+      </div>
+
+      <div class="stats-grid" aria-label="Live Demo Statistics">
+        <div class="stat-card">
+          <span class="stat-num" id="statDonors">0</span>
+          <span class="stat-label" id="statDonorsLabel">Available Donors</span>
+        </div>
+        <div class="stat-card">
+          <span class="stat-num" id="statRequests">0</span>
+          <span class="stat-label" id="statRequestsLabel">Active Requests</span>
+        </div>
+        <div class="stat-card">
+          <span class="stat-num" id="statLive">0</span>
+          <span class="stat-label" id="statLiveLabel">Live Trackers</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <main id="mainContent" class="container">
+    <!-- TAB 1: FIND BLOOD -->
+    <section id="panel-find" role="tabpanel" aria-labelledby="nav-find">
+      <div class="card">
+        <div class="section-head">
+          <h2 id="searchTitle">Search Compatible Donors</h2>
+          <span class="pill pill-warn" id="privacyHintPill">Before Accept: Sector Circle · After Accept: Live Pin</span>
+        </div>
+
+        <div class="filter-grid">
+          <div class="field">
+            <label for="filterGroup" id="labelFilterGroup">Required Blood Group</label>
+            <select id="filterGroup">
+              <option value="ALL">All Groups</option>
+              <option value="A+">A+</option>
+              <option value="A-">A-</option>
+              <option value="B+">B+</option>
+              <option value="B-">B-</option>
+              <option value="AB+">AB+</option>
+              <option value="AB-">AB-</option>
+              <option value="O+">O+</option>
+              <option value="O-">O-</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="filterSector" id="labelFilterSector">Your Area / Sector (Patient Location)</label>
+            <select id="filterSector"></select>
+          </div>
+
+          <button type="button" class="btn btn-secondary" id="useGpsBtn">Use My GPS</button>
+          <button type="button" class="btn btn-danger-outline" id="clearFilterBtn">Reset</button>
+        </div>
+
+        <label class="checkbox-row">
+          <input type="checkbox" id="filterCompatible" checked />
+          <span id="labelCompatible">Show medically compatible donors (ABO/Rh red-blood-cell rules)</span>
+        </label>
+        <p class="meta-line" id="gpsStatus" aria-live="polite" style="margin:8px 0 0;"></p>
+      </div>
+
+      <div class="finder-layout">
+        <div class="card" style="margin-bottom:0;">
+          <div class="section-head">
+            <h3 id="mapTitle" style="margin:0;">Donor &amp; Live Route Map</h3>
+            <span class="meta-line" id="mapCenterLabel">Islamabad (Default: Patient in I-8)</span>
+          </div>
+
+          <div id="liveBanner" class="live-banner hidden" role="status" aria-live="polite">
+            <span id="liveBannerText"></span>
+            <button type="button" class="btn btn-success btn-sm" id="zoomLiveBtn">Zoom to Live Route</button>
+          </div>
+
+          <div class="map-wrapper">
+            <div id="map" aria-label="Interactive map displaying approximate blood donor areas and live accepted routes"></div>
+            <div id="mapFallback" class="map-fallback hidden">
+              Map tiles could not load offline. Live distances, status updates, and Google Maps directions remain available below!
+            </div>
+          </div>
+          <div class="map-legend">
+            <span><span class="dot" style="background:#C62828;"></span><span id="legExact">Exact / Live Donor</span></span>
+            <span><span class="dot" style="background:#1D4ED8;"></span><span id="legCompat">Compatible Match</span></span>
+            <span><span class="dot" style="background:#1B7A3E;"></span><span id="legYou">Patient Area (You)</span></span>
+            <span><span style="display:inline-block;width:18px;border-top:3px dashed #C62828;vertical-align:middle;margin-right:4px;"></span><span id="legRoute">Accepted Live Route</span></span>
+          </div>
+        </div>
+
+        <div class="card" style="margin-bottom:0;">
+          <div class="section-head">
+            <h3 id="listTitle" style="margin:0;">Matching Donors</h3>
+            <span class="pill pill-neutral" id="donorCountLabel">0 found</span>
+          </div>
+          <div id="donorList" class="list-stack" aria-live="polite"></div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top:18px;">
+        <div class="section-head">
+          <h2 id="myReqTitle">My Sent Blood Requests &amp; Live Status</h2>
+          <span class="meta-line" id="myReqSub">Open Tab 2 on "Donor Dashboard", select Zeeshan F. (F-7), Accept &amp; Share Live Location!</span>
+        </div>
+        <div id="myRequestsList" class="list-stack" aria-live="polite"></div>
+      </div>
+    </section>
+
+    <!-- TAB 2: DONOR DASHBOARD -->
+    <section id="panel-donor" role="tabpanel" aria-labelledby="nav-donor" hidden>
+      <div class="card">
+        <div class="section-head">
+          <h2 id="donorDashTitle">Donor Dashboard</h2>
+          <span class="pill pill-ok" id="donorPrivacyBadge">Live GPS Shared Only By You After Accept</span>
+        </div>
+
+        <div class="switcher-bar">
+          <label for="demoDonorSelect" style="font-weight:700;font-size:0.88rem;" id="labelDemoSwitch">Demo Account:</label>
+          <select id="demoDonorSelect"></select>
+          <button type="button" class="btn btn-secondary btn-sm" id="switchDonorBtn">Load Profile</button>
+          <button type="button" class="btn btn-primary btn-sm" id="newDonorBtn">+ Register New Donor</button>
+        </div>
+
+        <div id="donorProfileCard" class="hidden">
+          <div class="item-top" style="align-items:center;gap:14px;">
+            <div class="donor-identity">
+              <div class="bg-badge" id="activeDonorAvatar">O-</div>
+              <div>
+                <div style="font-weight:800;font-size:1.15rem;" id="activeDonorName">Donor</div>
+                <div class="meta-line" id="activeDonorMeta">Sector • Last verified</div>
+              </div>
+            </div>
+
+            <label class="switch-control" for="availabilityToggle">
+              <input type="checkbox" id="availabilityToggle" />
+              <span id="availabilityLabel">Available to Donate</span>
+            </label>
+          </div>
+
+          <div id="eligibilityBanner" class="alert-inline alert-ok" style="margin-top:14px;"></div>
+
+          <div class="actions-row" style="margin-top:14px;">
+            <button type="button" class="btn btn-secondary btn-sm" id="editProfileBtn">Edit Profile &amp; Area</button>
+            <button type="button" class="btn btn-danger-outline btn-sm" id="deleteProfileBtn">Delete My Data</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card hidden" id="incomingSection">
+        <div class="section-head">
+          <h3 id="incomingTitle" style="margin:0;">Incoming Blood Requests</h3>
+          <span class="pill pill-neutral" id="incomingCountText">0 requests</span>
+        </div>
+        <div id="incomingRequestsList" class="list-stack" aria-live="polite"></div>
+      </div>
+
+      <div class="card" id="donorFormCard">
+        <h3 id="donorFormTitle">Register as a Voluntary Donor</h3>
+        <form id="donorForm" novalidate>
+          <div class="form-grid-2">
+            <div class="field">
+              <label for="donorNameInput">Display Name / Initials (e.g., Zeeshan F.)</label>
+              <input class="input" id="donorNameInput" type="text" maxlength="40" required placeholder="e.g., Ahmed R." />
+            </div>
+
+            <div class="field">
+              <label for="donorGroupInput">Blood Group</label>
+              <select id="donorGroupInput" required>
+                <option value="A+">A+</option>
+                <option value="A-">A-</option>
+                <option value="B+">B+</option>
+                <option value="B-">B-</option>
+                <option value="AB+">AB+</option>
+                <option value="AB-">AB-</option>
+                <option value="O+">O+</option>
+                <option value="O-">O-</option>
+              </select>
+            </div>
+
+            <div class="field">
+              <label for="donorPhoneInput">Phone Number (Hidden Until Accept)</label>
+              <input class="input" id="donorPhoneInput" type="tel" maxlength="16" required placeholder="e.g., 0300-1234567" />
+            </div>
+
+            <div class="field">
+              <label for="donorSectorInput">Approximate Sector (Islamabad)</label>
+              <select id="donorSectorInput" required></select>
+            </div>
+
+            <div class="field">
+              <label for="donorLastDateInput">Last Blood Donation Date (Optional)</label>
+              <input class="input" id="donorLastDateInput" type="date" />
+            </div>
+
+            <div class="field" style="justify-content:flex-end;">
+              <button type="button" class="btn btn-secondary" id="donorUseGpsBtn">Set Approx Area via GPS</button>
+              <span class="meta-line" id="donorGpsInfo" aria-live="polite">Public discovery always rounds your sector for privacy.</span>
+            </div>
+          </div>
+
+          <label class="checkbox-row" style="margin-top:16px;">
+            <input type="checkbox" id="donorConsentInput" required />
+            <span>I am 18–65 yrs, voluntarily consenting to show only my approximate sector publicly. Exact phone and live GPS are shared ONLY if I accept a request.</span>
+          </label>
+
+          <div id="donorFormError" class="alert-inline alert-error hidden" role="alert"></div>
+
+          <div class="actions-row" style="margin-top:16px;">
+            <button type="submit" class="btn btn-primary" id="saveDonorBtn">Save Donor Profile</button>
+            <button type="button" class="btn btn-secondary hidden" id="cancelEditBtn">Cancel</button>
+          </div>
+        </form>
+      </div>
+    </section>
+
+    <!-- TAB 3: COMPATIBILITY & GUIDE -->
+    <section id="panel-guide" role="tabpanel" aria-labelledby="nav-guide" hidden>
+      <div class="card">
+        <h2 id="compatTitle">Interactive Blood Compatibility Checker</h2>
+        <p class="meta-line">Click any blood group below to see safe red-blood-cell matches (always confirm via hospital cross-matching before transfusion).</p>
+
+        <div class="bg-grid-btns" id="compatButtons" role="group" aria-label="Select blood group"></div>
+
+        <div class="compat-results">
+          <div class="compat-box">
+            <strong>Can Receive From (<span id="compatSelected">O-</span>):</strong>
+            <div class="compat-chips" id="compatReceiveList"></div>
+          </div>
+          <div class="compat-box">
+            <strong>Can Donate To:</strong>
+            <div class="compat-chips" id="compatDonateList"></div>
+          </div>
+        </div>
+        <p class="meta-line" id="compatNote" style="margin-top:12px;margin-bottom:0;"></p>
+      </div>
+
+      <div class="card">
+        <h2>Donation Eligibility Self-Check</h2>
+        <p class="meta-line">Tick the statements that apply to you before donating:</p>
+        <div id="eligibilityChecks"></div>
+        <div id="eligibilityResult" class="alert-inline alert-info" aria-live="polite"></div>
+      </div>
+
+      <div class="card">
+        <div class="section-head">
+          <h2 style="margin:0;">Local Blood Banks &amp; Helplines</h2>
+          <span class="pill pill-warn">DEMO Placeholders — Verify Real Numbers First</span>
+        </div>
+        <div class="banks-grid" id="bloodBanksList"></div>
+      </div>
+
+      <div class="card">
+        <h2>Myths vs Facts</h2>
+        <div id="mythsList"></div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container footer-inner">
+      <div>
+        <strong>BloodLink</strong> — Civic Software Engineering Prototype (Zero paid APIs, Opt-in Live Location).
+        <div class="meta-line">Demo records use synthetic names and fake phone numbers (<code>+92-300-000000X</code>).</div>
+      </div>
+      <div class="actions-row">
+        <button type="button" class="btn btn-secondary btn-sm" id="resetDemoBtn">Reset Demo Data</button>
+      </div>
+    </div>
+  </footer>
+
+  <!-- MODAL: SEND BLOOD REQUEST -->
+  <div class="modal-backdrop" id="requestModal" role="dialog" aria-modal="true" aria-labelledby="reqModalTitle" hidden>
+    <div class="modal-box">
+      <div class="modal-head">
+        <h2 id="reqModalTitle">Send Blood Request</h2>
+        <button type="button" class="icon-close" id="closeReqModalBtn" aria-label="Close modal">×</button>
+      </div>
+
+      <div class="alert-inline alert-info" id="reqDonorSummary" style="margin-top:0;margin-bottom:14px;"></div>
+
+      <form id="reqForm" novalidate>
+        <div class="form-grid-2">
+          <div class="field">
+            <label for="reqBloodGroup">Patient Blood Group</label>
+            <select id="reqBloodGroup" required>
+              <option value="A+">A+</option>
+              <option value="A-">A-</option>
+              <option value="B+">B+</option>
+              <option value="B-">B-</option>
+              <option value="AB+">AB+</option>
+              <option value="AB-">AB-</option>
+              <option value="O+">O+</option>
+              <option value="O-">O-</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="reqUnits">Units Needed (1–5)</label>
+            <input class="input" id="reqUnits" type="number" min="1" max="5" value="1" required />
+          </div>
+
+          <div class="field">
+            <label for="reqUrgency">Urgency Level</label>
+            <select id="reqUrgency" required>
+              <option value="critical">Critical (Immediate)</option>
+              <option value="urgent">Urgent (Today)</option>
+              <option value="standard">Standard (Planned)</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="reqSector">Hospital / Patient Sector</label>
+            <select id="reqSector" required></select>
+          </div>
+
+          <div class="field">
+            <label for="reqHospital">Hospital Name</label>
+            <input class="input" id="reqHospital" type="text" maxlength="60" required placeholder="e.g., I-8 Medical Center" />
+          </div>
+
+          <div class="field">
+            <label for="reqName">Your Name (Requester)</label>
+            <input class="input" id="reqName" type="text" maxlength="40" required placeholder="e.g., Bilal A." />
+          </div>
+        </div>
+
+        <div class="field" style="margin-top:12px;">
+          <label for="reqPhone">Your Phone Number (Shared ONLY if Donor Accepts)</label>
+          <input class="input" id="reqPhone" type="tel" maxlength="16" required placeholder="e.g., 0312-0000000" />
+        </div>
+
+        <div class="field" style="margin-top:12px;">
+          <label for="reqNote">Optional Short Note (Max 160 chars)</label>
+          <textarea id="reqNote" maxlength="160" placeholder="Ward/attendant details (avoid private CNIC or sensitive info)"></textarea>
+        </div>
+
+        <div id="reqError" class="alert-inline alert-error hidden" role="alert"></div>
+
+        <div class="actions-row" style="margin-top:16px;">
+          <button type="submit" class="btn btn-primary" id="submitReqBtn">Send Request Safely</button>
+          <button type="button" class="btn btn-secondary" id="cancelReqBtn">Cancel</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: REPORT MISUSE -->
+  <div class="modal-backdrop" id="reportModal" role="dialog" aria-modal="true" aria-labelledby="reportModalTitle" hidden>
+    <div class="modal-box">
+      <div class="modal-head">
+        <h2 id="reportModalTitle">Report Misuse / Suspicious Activity</h2>
+        <button type="button" class="icon-close" id="closeReportModalBtn" aria-label="Close report modal">×</button>
+      </div>
+      <p class="meta-line" id="reportTargetLabel"></p>
+      <form id="reportForm" novalidate>
+        <div class="field">
+          <label for="reportReason">Reason</label>
+          <select id="reportReason" required>
+            <option value="spam">Spam or fake request/profile</option>
+            <option value="payment">Asking for money / commercial selling</option>
+            <option value="harassment">Harassment or misuse of contact</option>
+            <option value="unreachable">Wrong / inactive listing</option>
+          </select>
+        </div>
+        <div class="field" style="margin-top:12px;">
+          <label for="reportDetails">Details (Optional, max 200 chars)</label>
+          <textarea id="reportDetails" maxlength="200" placeholder="Briefly describe the issue"></textarea>
+        </div>
+        <div id="reportError" class="alert-inline alert-error hidden" role="alert"></div>
+        <div class="actions-row" style="margin-top:16px;">
+          <button type="submit" class="btn btn-primary">Submit Report</button>
+          <button type="button" class="btn btn-secondary" id="cancelReportBtn">Cancel</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+  <div id="srAnnouncer" class="sr-only" aria-live="polite"></div>
+
+  <!-- Leaflet Map JS (Free & Open Source) -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+
+  <script>
+    (() => {
+      'use strict';
+
+      /* =====================================================================
+         1. CONSTANTS, COMPATIBILITY & ISLAMABAD SECTORS
+         ===================================================================== */
+      const STORAGE_KEY = 'bloodlink_state_v2'; // v2 includes F-7 donor + Live Tracking
+      const COOLDOWN_KEY = 'bloodlink_last_req_ts_v2';
+      const SESSION_RECIPIENT_KEY = 'bloodlink_recipient_id_v2';
+      const SESSION_DONOR_KEY = 'bloodlink_active_donor_id_v2';
+      const COOLDOWN_MS = 10000; // 10s demo cooldown for easy testing
+      const MAX_ACTIVE_PENDING = 3;
+
+      const BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
+
+      const COMPATIBILITY = {
+        'O-':  { receive: ['O-'], donate: ['O-', 'O+', 'A-', 'A+', 'B-', 'B+', 'AB-', 'AB+'], note: 'Universal red-cell donor — safest emergency option when patient group is unknown.' },
+        'O+':  { receive: ['O-', 'O+'], donate: ['O+', 'A+', 'B+', 'AB+'], note: 'Very common group; can donate to any Rh-positive patient.' },
+        'A-':  { receive: ['O-', 'A-'], donate: ['A-', 'A+', 'AB-', 'AB+'], note: 'Can donate to A and AB groups regardless of Rh factor.' },
+        'A+':  { receive: ['O-', 'O+', 'A-', 'A+'], donate: ['A+', 'AB+'], note: 'Can receive from O and A donors; donates to A+ and AB+.' },
+        'B-':  { receive: ['O-', 'B-'], donate: ['B-', 'B+', 'AB-', 'AB+'], note: 'Rare Rh-negative group; crucial for B and AB patients.' },
+        'B+':  { receive: ['O-', 'O+', 'B-', 'B+'], donate: ['B+', 'AB+'], note: 'Common in South Asia; matches B+ and AB+ recipients.' },
+        'AB-': { receive: ['O-', 'A-', 'B-', 'AB-'], donate: ['AB-', 'AB+'], note: 'Rarest blood group; can receive from all Rh-negative types.' },
+        'AB+': { receive: ['O-', 'O+', 'A-', 'A+', 'B-', 'B+', 'AB-', 'AB+'], donate: ['AB+'], note: 'Universal red-cell recipient — can safely receive from all 8 blood groups.' }
+      };
+
+      const SECTORS = {
+        'I-8':       { lat: 33.6680, lng: 73.0725 },
+        'F-7':       { lat: 33.7215, lng: 73.0565 },
+        'F-6':       { lat: 33.7294, lng: 73.0715 },
+        'F-8':       { lat: 33.7115, lng: 73.0410 },
+        'F-10':      { lat: 33.6938, lng: 73.0126 },
+        'F-11':      { lat: 33.6845, lng: 72.9890 },
+        'Blue Area': { lat: 33.7145, lng: 73.0620 },
+        'G-6':       { lat: 33.7155, lng: 73.0885 },
+        'G-9':       { lat: 33.6930, lng: 73.0385 },
+        'G-10':      { lat: 33.6795, lng: 73.0155 },
+        'G-11':      { lat: 33.6695, lng: 72.9990 },
+        'E-11':      { lat: 33.7025, lng: 72.9765 },
+        'H-12':      { lat: 33.6435, lng: 72.9905 }
+      };
+
+      const I18N = {
+        en: {
+          toggleBtn: 'Roman Urdu',
+          navFind: 'Find Blood',
+          navDonor: 'Donor Dashboard',
+          navGuide: 'Compatibility & Guide',
+          heroTitle: 'Find Nearby Blood Donors & Track Live Arrival',
+          heroSubtitle: 'Discover compatible donors by approximate sector first (for privacy). Once a donor accepts your request and shares live GPS, track their route and distance directly on the map.',
+          heroFindBtn: 'Find Blood Now',
+          heroDonorBtn: 'Become a Donor',
+          statDonors: 'Available Donors',
+          statRequests: 'Active Requests',
+          statLive: 'Live Trackers',
+          searchTitle: 'Search Compatible Donors',
+          privacyHint: 'Before Accept: Sector Circle · After Accept: Live Pin',
+          labelFilterGroup: 'Required Blood Group',
+          labelFilterSector: 'Your Area / Sector (Patient Location)',
+          useGps: 'Use My GPS',
+          clearFilter: 'Reset',
+          labelCompatible: 'Show medically compatible donors (ABO/Rh red-blood-cell rules)',
+          mapTitle: 'Donor & Live Route Map',
+          listTitle: 'Matching Donors',
+          legExact: 'Exact / Live Donor',
+          legCompat: 'Compatible Match',
+          legYou: 'Patient Area (You)',
+          legRoute: 'Accepted Live Route',
+          myReqTitle: 'My Sent Blood Requests & Live Status',
+          myReqSub: 'Open Tab 2 on "Donor Dashboard", select Zeeshan F. (F-7), Accept & Share Live Location!',
+          donorDashTitle: 'Donor Dashboard',
+          labelDemoSwitch: 'Demo Account:',
+          availableText: 'Available to Donate',
+          unavailableText: 'Temporarily Unavailable',
+          incomingTitle: 'Incoming Blood Requests',
+          compatTitle: 'Interactive Blood Compatibility Checker',
+          disclaimer: 'Privacy & Medical Disclaimer: Exact live location is shared ONLY after a donor accepts a request and taps Share Live Location. Demo Mode does NOT replace hospital screening.'
+        },
+        ur: {
+          toggleBtn: 'English',
+          navFind: 'Khoon Talash Karein',
+          navDonor: 'Donor Dashboard',
+          navGuide: 'Match & Rehnumai',
+          heroTitle: 'Qareebi Donors Dhoondhein Aur Live Location Track Karein',
+          heroSubtitle: 'Pehle privacy ke liye sirf approximate sector circle dikhta hai. Jab donor request Accept karke Live GPS share kare, to seedha map par rasta aur distance live dekhein.',
+          heroFindBtn: 'Abhi Khoon Talash Karein',
+          heroDonorBtn: 'Donor Banein',
+          statDonors: 'Dastiyab Donors',
+          statRequests: 'Active Requests',
+          statLive: 'Live Trackers',
+          searchTitle: 'Compatible Donors Search Karein',
+          privacyHint: 'Accept Se Pehle: Sector Circle · Baad Mein: Live Pin',
+          labelFilterGroup: 'Zaroori Blood Group',
+          labelFilterSector: 'Aapka Ilaqa / Sector (Patient Location)',
+          useGps: 'Meri GPS Location',
+          clearFilter: 'Reset',
+          labelCompatible: 'Medically compatible donors bhi dikhayein (ABO/Rh rules)',
+          mapTitle: 'Donor Aur Live Rasta Map',
+          listTitle: 'Match Hone Walay Donors',
+          legExact: 'Exact / Live Donor',
+          legCompat: 'Compatible Match',
+          legYou: 'Patient Ilaqa (Aap)',
+          legRoute: 'Accepted Live Rasta',
+          myReqTitle: 'Meri Requests Aur Live Location Status',
+          myReqSub: 'Test ke liye Tab 2 mein "Donor Dashboard" khol kar Zeeshan F. (F-7) se Accept + Live Share karein!',
+          donorDashTitle: 'Donor Dashboard',
+          labelDemoSwitch: 'Demo Account Chunein:',
+          availableText: 'Donate Karne Ke Liye Dastiyab',
+          unavailableText: 'Filhal Ghair-Dastiyab',
+          incomingTitle: 'Aanay Wali Blood Requests',
+          compatTitle: 'Blood Compatibility Checker',
+          disclaimer: 'Privacy & Disclaimer: Exact live location sirf tab share hoti hai jab donor khud Accept karke Share Live Location dabaye. Hospital screening lazmi hai.'
+        }
+      };
+
+      const DEMO_BLOOD_BANKS = [
+        { name: '[DEMO] Central City Hospital Blood Bank', area: 'G-8 Area, Islamabad', phone: '+92-300-0000000', hours: '24/7 (Placeholder)' },
+        { name: '[DEMO] Margalla Community Blood Center', area: 'F-10 Markaz, Islamabad', phone: '+92-300-0000000', hours: '24/7 (Placeholder)' },
+        { name: '[DEMO] Crescent Welfare Blood Unit', area: 'I-8 Markaz, Islamabad', phone: '+92-300-0000000', hours: '8:00 AM – 10:00 PM (Placeholder)' },
+        { name: '[DEMO] Campus Youth Blood Society Desk', area: 'H-12 Area, Islamabad', phone: '+92-300-0000000', hours: 'Mon–Fri (Placeholder)' }
+      ];
+
+      const ELIGIBILITY_ITEMS = [
+        'Age is between 18 and 65 years',
+        'Body weight is at least 50 kg',
+        'Feeling healthy today (no fever, flu, or infection)',
+        'At least 90 days (3 months) since last whole-blood donation',
+        'No major surgery or unscreened medical procedure recently'
+      ];
+
+      const MYTHS = [
+        { q: 'Myth: Donating blood makes you permanently weak.', a: 'Fact: A healthy body replaces fluid volume within 24–48 hours and red cells within weeks. Most donors resume normal routines after light rest.' },
+        { q: 'Myth: You can catch infections by donating blood.', a: 'Fact: Reputable hospitals and blood banks use a brand-new, sterile, single-use needle and bag for every donor.' },
+        { q: 'Myth: One blood donation only helps one person.', a: 'Fact: One unit can be separated into red cells, plasma, and platelets—potentially supporting up to three patients.' },
+        { q: 'Myth: Only O-negative donors are useful.', a: 'Fact: Hospitals need every blood group daily so rare O-negative stock stays reserved for critical emergencies.' }
+      ];
+
+      /* =====================================================================
+         2. SECURITY, VALIDATION & DISTANCE HELPERS
+         ===================================================================== */
+      function sanitizeText(value, maxLen = 80) {
+        return String(value ?? '')
+          .replace(/[\u0000-\u001F\u007F]/g, ' ')
+          .replace(/\s+/g, ' ')
+          .trim()
+          .slice(0, maxLen);
+      }
+
+      function isValidBloodGroup(bg) { return BLOOD_GROUPS.includes(bg); }
+
+      function normalizePhone(raw) {
+        const cleaned = String(raw || '').replace(/[\s\-()]/g, '');
+        return /^\+?\d{10,14}$/.test(cleaned) ? cleaned : null;
+      }
+
+      function buildTelHref(phone) {
+        const clean = String(phone || '').replace(/[^\d+]/g, '');
+        return clean ? 'tel:' + clean : '#';
+      }
+
+      function buildWhatsAppHref(phone, message) {
+        let digits = String(phone || '').replace(/\D/g, '');
+        if (digits.startsWith('0') && digits.length === 11) digits = '92' + digits.slice(1);
+        return 'https://wa.me/' + digits + '?text=' + encodeURIComponent(message || '');
+      }
+
+      function buildGoogleMapsDirectionsHref(origLat, origLng, destLat, destLng) {
+        const o = `${Number(origLat).toFixed(5)},${Number(origLng).toFixed(5)}`;
+        const d = `${Number(destLat).toFixed(5)},${Number(destLng).toFixed(5)}`;
+        return `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(o)}&destination=${encodeURIComponent(d)}&travelmode=driving`;
+      }
+
+      function fuzzCoordinate(lat, lng, seedStr) {
+        let hash = 0;
+        const s = String(seedStr || 'default');
+        for (let i = 0; i < s.length; i++) {
+          hash = ((hash << 5) - hash) + s.charCodeAt(i);
+          hash |= 0;
+        }
+        const angle = (Math.abs(hash) % 360) * (Math.PI / 180);
+        const radiusDeg = 0.0042 + ((Math.abs(hash >> 4) % 38) / 10000);
+        return {
+          lat: Number((lat + Math.sin(angle) * radiusDeg).toFixed(4)),
+          lng: Number((lng + Math.cos(angle) * radiusDeg).toFixed(4))
+        };
+      }
+
+      function haversineKm(lat1, lng1, lat2, lng2) {
+        const R = 6371;
+        const toRad = d => d * (Math.PI / 180);
+        const dLat = toRad(lat2 - lat1);
+        const dLng = toRad(lng2 - lng1);
+        const a = Math.sin(dLat / 2) ** 2 +
+          Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+        return R * (2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
+      }
+
+      function formatDistanceApprox(km) {
+        if (!Number.isFinite(km)) return 'Nearby';
+        if (km < 0.2) return 'Arriving (< 200 m)';
+        if (km < 1) return `~${Math.round(km * 1000 / 50) * 50} m`;
+        return `~${km.toFixed(1)} km`;
+      }
+
+      function estimateDriveMins(straightKm) {
+        if (!Number.isFinite(straightKm) || straightKm < 0.2) return 'Arriving now';
+        const roadKm = straightKm * 1.3; // typical city road factor
+        const mins = Math.max(2, Math.round((roadKm / 30) * 60)); // ~30 km/h city avg
+        return `~${mins} min drive est.`;
+      }
+
+      function formatTimeAgo(ts) {
+        if (!ts) return '';
+        const sec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+        if (sec < 5) return 'just now';
+        if (sec < 60) return `${sec}s ago`;
+        return `${Math.floor(sec / 60)}m ago`;
+      }
+
+      function calcEligibility(lastDateStr) {
+        if (!lastDateStr) return { eligible: true, daysLeft: 0, text: 'No recent donation recorded — confirm eligibility before donating.' };
+        const last = new Date(lastDateStr + 'T00:00:00');
+        if (Number.isNaN(last.getTime())) return { eligible: true, daysLeft: 0, text: 'Eligibility date unavailable — please update your profile.' };
+        const diffDays = Math.floor((Date.now() - last.getTime()) / 86400000);
+        if (diffDays < 0) return { eligible: true, daysLeft: 0, text: 'Future date ignored — check your last donation date.' };
+        const remaining = 90 - diffDays;
+        if (remaining > 0) return { eligible: false, daysLeft: remaining, text: `Recovery indicator: ${remaining} day(s) remaining before recommended 90-day interval.` };
+        return { eligible: true, daysLeft: 0, text: `Eligible indicator: Last donated ${diffDays} days ago (90+ day interval complete).` };
+      }
+
+      function daysAgoISO(days) {
+        return new Date(Date.now() - days * 86400000).toISOString().slice(0, 10);
+      }
+
+      function makeId(prefix) {
+        if (window.crypto && typeof window.crypto.randomUUID === 'function') {
+          return prefix + '_' + window.crypto.randomUUID().slice(0, 8);
+        }
+        return prefix + '_' + Math.random().toString(36).slice(2, 10);
+      }
+
+      function el(tag, props = {}, children = []) {
+        const node = document.createElement(tag);
+        for (const [key, val] of Object.entries(props)) {
+          if (val === undefined || val === null || val === false) continue;
+          if (key === 'className') node.className = val;
+          else if (key === 'text') node.textContent = val;
+          else if (key === 'dataset') Object.assign(node.dataset, val);
+          else if (key.startsWith('on') && typeof val === 'function') node.addEventListener(key.slice(2).toLowerCase(), val);
+          else node.setAttribute(key, val === true ? '' : String(val));
+        }
+        for (const child of children) {
+          if (child === null || child === undefined || child === false) continue;
+          node.appendChild(typeof child === 'string' ? document.createTextNode(child) : child);
+        }
+        return node;
+      }
+
+      function clearNode(node) { while (node.firstChild) node.removeChild(node.firstChild); }
+
+      /* =====================================================================
+         3. SEED DATA (INCLUDES F-7 DONOR FOR I-8 <-> F-7 DEMO!) & SYNC STORE
+         ===================================================================== */
+      function buildSeedState() {
+        const rawDonors = [
+          { id: 'd_zeeshan', name: 'Zeeshan F.', bloodGroup: 'O-',  sector: 'F-7',       phone: '+92-300-0000011', lastDonation: daysAgoISO(135), available: true, isDemo: true },
+          { id: 'd_ali',     name: 'Ali K.',     bloodGroup: 'O-',  sector: 'F-10',      phone: '+92-300-0000001', lastDonation: daysAgoISO(125), available: true, isDemo: true },
+          { id: 'd_sara',    name: 'Sara M.',    bloodGroup: 'A+',  sector: 'G-10',      phone: '+92-300-0000002', lastDonation: daysAgoISO(150), available: true, isDemo: true },
+          { id: 'd_hamza',   name: 'Hamza R.',   bloodGroup: 'B+',  sector: 'F-8',       phone: '+92-300-0000003', lastDonation: daysAgoISO(108), available: true, isDemo: true },
+          { id: 'd_ayesha',  name: 'Ayesha T.',  bloodGroup: 'O+',  sector: 'I-8',       phone: '+92-300-0000004', lastDonation: daysAgoISO(195), available: true, isDemo: true },
+          { id: 'd_usman',   name: 'Usman Z.',   bloodGroup: 'AB+', sector: 'G-9',       phone: '+92-300-0000005', lastDonation: daysAgoISO(112), available: true, isDemo: true },
+          { id: 'd_bilal',   name: 'Bilal H.',   bloodGroup: 'A-',  sector: 'F-6',       phone: '+92-300-0000006', lastDonation: daysAgoISO(170), available: true, isDemo: true },
+          { id: 'd_hina',    name: 'Hina S.',    bloodGroup: 'B-',  sector: 'E-11',      phone: '+92-300-0000007', lastDonation: daysAgoISO(140), available: true, isDemo: true },
+          { id: 'd_zain',    name: 'Zain A.',    bloodGroup: 'AB-', sector: 'H-12',      phone: '+92-300-0000008', lastDonation: daysAgoISO(160), available: true, isDemo: true },
+          { id: 'd_omar',    name: 'Omar N.',    bloodGroup: 'O+',  sector: 'G-11',      phone: '+92-300-0000009', lastDonation: daysAgoISO(98),  available: true, isDemo: true },
+          { id: 'd_fatima',  name: 'Fatima Q.',  bloodGroup: 'B+',  sector: 'Blue Area', phone: '+92-300-0000010', lastDonation: daysAgoISO(180), available: true, isDemo: true }
+        ];
+
+        const donors = rawDonors.map(d => {
+          const base = SECTORS[d.sector];
+          const fuzzy = fuzzCoordinate(base.lat, base.lng, d.id);
+          return { ...d, approxLat: fuzzy.lat, approxLng: fuzzy.lng, lastVerifiedAt: daysAgoISO(1) };
+        });
+
+        return { donors, requests: [], reports: [], lastUpdated: Date.now() };
+      }
+
+      function loadState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) {
+            const seeded = buildSeedState();
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(seeded));
+            return seeded;
+          }
+          const parsed = JSON.parse(raw);
+          if (!parsed || !Array.isArray(parsed.donors) || !Array.isArray(parsed.requests)) throw new Error('Invalid');
+          if (!Array.isArray(parsed.reports)) parsed.reports = [];
+          return parsed;
+        } catch {
+          const seeded = buildSeedState();
+          try { localStorage.setItem(STORAGE_KEY, JSON.stringify(seeded)); } catch {}
+          return seeded;
+        }
+      }
+
+      let syncChannel = null;
+      try {
+        if ('BroadcastChannel' in window) syncChannel = new BroadcastChannel('bloodlink_sync_v2');
+      } catch { syncChannel = null; }
+
+      function saveState(nextState) {
+        nextState.lastUpdated = Date.now();
+        state = nextState;
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
+        catch { showToast('Storage limit reached or blocked by browser settings.'); }
+        if (syncChannel) {
+          try { syncChannel.postMessage({ type: 'SYNC', ts: state.lastUpdated }); } catch {}
+        }
+      }
+
+      function getRecipientId() {
+        let rid = sessionStorage.getItem(SESSION_RECIPIENT_KEY);
+        if (!rid) {
+          rid = makeId('rec');
+          sessionStorage.setItem(SESSION_RECIPIENT_KEY, rid);
+        }
+        return rid;
+      }
+
+      function getActiveDonorId() {
+        return sessionStorage.getItem(SESSION_DONOR_KEY) || (state.donors[0] ? state.donors[0].id : '');
+      }
+
+      function setActiveDonorId(id) {
+        if (id) sessionStorage.setItem(SESSION_DONOR_KEY, id);
+        else sessionStorage.removeItem(SESSION_DONOR_KEY);
+      }
+
+      /* =====================================================================
+         4. APP STATE, LIVE TRACKER CONTROLLER & DOM SHORTCUTS
+         ===================================================================== */
+      let state = loadState();
+      let lang = 'en';
+      let userLocation = { ...SECTORS['I-8'], label: 'I-8' }; // Default patient in I-8
+      let donorDraftCoords = null;
+      let editingDonorId = null;
+      let selectedRequestDonorId = null;
+      let reportTarget = null;
+      let lastPendingCount = 0;
+      const seenLiveShares = new Set();
+
+      // Active live GPS / simulator running in THIS tab (donor side)
+      const activeTrack = { reqId: null, gpsWatchId: null, simTimerId: null };
+
+      let map = null;
+      let mapLayerGroup = null;
+      let liveRouteLayer = null;
+      let leafletAvailable = typeof window.L !== 'undefined';
+
+      const recipientId = getRecipientId();
+      const $ = id => document.getElementById(id);
+
+      /* =====================================================================
+         5. NOTIFICATIONS
+         ===================================================================== */
+      let toastTimer = null;
+      function showToast(message) {
+        const toast = $('toast');
+        toast.textContent = message;
+        toast.hidden = false;
+        $('srAnnouncer').textContent = message;
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => { toast.hidden = true; }, 4200);
+      }
+
+      function playSoftBeep() {
+        try {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (!AudioCtx) return;
+          const ctx = new AudioCtx();
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.value = 660;
+          gain.gain.value = 0.06;
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start();
+          osc.stop(ctx.currentTime + 0.14);
+        } catch {}
+      }
+
+      /* =====================================================================
+         6. LIVE LOCATION TRACKING (REAL GPS + DEMO SIMULATOR F-7 -> I-8)
+         ===================================================================== */
+      function stopLocalTimers() {
+        if (activeTrack.gpsWatchId !== null && navigator.geolocation) {
+          try { navigator.geolocation.clearWatch(activeTrack.gpsWatchId); } catch {}
+        }
+        if (activeTrack.simTimerId !== null) {
+          clearInterval(activeTrack.simTimerId);
+        }
+        activeTrack.gpsWatchId = null;
+        activeTrack.simTimerId = null;
+        activeTrack.reqId = null;
+      }
+
+      function stopLiveSharing(reqId, silent = false) {
+        if (activeTrack.reqId === reqId) stopLocalTimers();
+        const req = state.requests.find(r => r.id === reqId);
+        if (req) {
+          req.liveSharing = false;
+          req.donorLiveLat = null;
+          req.donorLiveLng = null;
+          req.liveUpdatedAt = null;
+          req.liveMode = '';
+          saveState(state);
+          renderAll(false);
+          if (!silent) showToast('Live location sharing stopped & exact coordinates cleared.');
+        }
+      }
+
+      function startRealGpsSharing(reqId) {
+        const req = state.requests.find(r => r.id === reqId);
+        if (!req || req.status !== 'accepted') return;
+        if (!navigator.geolocation) {
+          showToast('GPS not supported on this browser. Try "Simulate Live Move" for demo.');
+          return;
+        }
+        stopLocalTimers();
+        activeTrack.reqId = reqId;
+        showToast('Requesting live GPS permission... Keep this tab open.');
+
+        activeTrack.gpsWatchId = navigator.geolocation.watchPosition(
+          pos => {
+            const target = state.requests.find(r => r.id === reqId);
+            if (!target || target.status !== 'accepted') {
+              stopLocalTimers();
+              return;
+            }
+            target.liveSharing = true;
+            target.liveMode = 'gps';
+            target.donorLiveLat = Number(pos.coords.latitude.toFixed(5));
+            target.donorLiveLng = Number(pos.coords.longitude.toFixed(5));
+            target.liveUpdatedAt = Date.now();
+            saveState(state);
+            renderAll(false);
+          },
+          () => {
+            stopLocalTimers();
+            showToast('GPS denied or unavailable. Use "Simulate Live Move" to test on the map!');
+          },
+          { enableHighAccuracy: true, maximumAge: 3000, timeout: 10000 }
+        );
+      }
+
+      function startSimulatedMove(reqId) {
+        const req = state.requests.find(r => r.id === reqId);
+        if (!req || req.status !== 'accepted') return;
+        const donor = state.donors.find(d => d.id === req.donorId);
+        const startSector = (donor && SECTORS[donor.sector]) ? SECTORS[donor.sector] : SECTORS['F-7'];
+        const destLat = Number.isFinite(req.recipientLat) ? req.recipientLat : SECTORS['I-8'].lat;
+        const destLng = Number.isFinite(req.recipientLng) ? req.recipientLng : SECTORS['I-8'].lng;
+
+        stopLocalTimers();
+        activeTrack.reqId = reqId;
+
+        const totalSteps = 14;
+        let step = 0;
+
+        const pushStep = () => {
+          const target = state.requests.find(r => r.id === reqId);
+          if (!target || target.status !== 'accepted') {
+            stopLocalTimers();
+            return;
+          }
+          const t = Math.min(1, step / totalSteps);
+          // Smooth slight road-like curve from donor sector (e.g. F-7) to patient sector (e.g. I-8)
+          const curve = Math.sin(t * Math.PI) * 0.006;
+          target.liveSharing = true;
+          target.liveMode = 'sim';
+          target.donorLiveLat = Number((startSector.lat + (destLat - startSector.lat) * t + curve).toFixed(5));
+          target.donorLiveLng = Number((startSector.lng + (destLng - startSector.lng) * t - curve * 0.6).toFixed(5));
+          target.liveUpdatedAt = Date.now();
+          saveState(state);
+          renderAll(false);
+
+          if (step >= totalSteps) {
+            clearInterval(activeTrack.simTimerId);
+            activeTrack.simTimerId = null;
+            showToast(`Demo donor reached ${target.sector}!`);
+          }
+          step++;
+        };
+
+        showToast(`Live demo started: moving from ${donor ? donor.sector : 'F-7'} → ${req.sector}! Switch to Tab 1.`);
+        pushStep();
+        activeTrack.simTimerId = setInterval(pushStep, 1600);
+      }
+
+      /* =====================================================================
+         7. MAP & DROPDOWNS INITIALIZATION
+         ===================================================================== */
+      function populateSectorSelect(selectEl, defaultVal) {
+        clearNode(selectEl);
+        for (const name of Object.keys(SECTORS)) {
+          const opt = el('option', { value: name, text: name });
+          if (name === defaultVal) opt.selected = true;
+          selectEl.appendChild(opt);
+        }
+      }
+
+      function initMap() {
+        const mapEl = $('map');
+        const fallback = $('mapFallback');
+        if (!leafletAvailable) {
+          mapEl.classList.add('hidden');
+          fallback.classList.remove('hidden');
+          return;
+        }
+        try {
+          map = L.map('map', { scrollWheelZoom: false }).setView([33.694, 73.062], 12);
+          L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            maxZoom: 16,
+            attribution: '&copy; OpenStreetMap'
+          }).addTo(map);
+          mapLayerGroup = L.layerGroup().addTo(map);
+          liveRouteLayer = L.layerGroup().addTo(map);
+        } catch {
+          leafletAvailable = false;
+          mapEl.classList.add('hidden');
+          fallback.classList.remove('hidden');
+        }
+      }
+
+      function fitLiveBounds(req) {
+        if (!map || !req || !Number.isFinite(req.donorLiveLat) || !Number.isFinite(req.donorLiveLng)) return;
+        const pLat = Number.isFinite(req.recipientLat) ? req.recipientLat : userLocation.lat;
+        const pLng = Number.isFinite(req.recipientLng) ? req.recipientLng : userLocation.lng;
+        switchTab('find');
+        setTimeout(() => {
+          map.invalidateSize();
+          map.fitBounds([[req.donorLiveLat, req.donorLiveLng], [pLat, pLng]], { padding: [55, 55], maxZoom: 15 });
+          $('map').scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }, 120);
+      }
+
+      /* =====================================================================
+         8. RENDERING: DONORS, LIVE ROUTES & REQUESTS (TAB 1)
+         ===================================================================== */
+      function getFilteredDonors() {
+        const required = $('filterGroup').value;
+        const includeCompatible = $('filterCompatible').checked;
+
+        return state.donors
+          .filter(d => d.available)
+          .map(d => {
+            let matchType = 'all';
+            if (required !== 'ALL') {
+              if (d.bloodGroup === required) matchType = 'exact';
+              else if (includeCompatible && COMPATIBILITY[required].receive.includes(d.bloodGroup)) matchType = 'compatible';
+              else return null;
+            }
+            const distKm = haversineKm(userLocation.lat, userLocation.lng, d.approxLat, d.approxLng);
+            return { ...d, matchType, distKm };
+          })
+          .filter(Boolean)
+          .sort((a, b) => {
+            if (a.matchType === 'exact' && b.matchType !== 'exact') return -1;
+            if (b.matchType === 'exact' && a.matchType !== 'exact') return 1;
+            return a.distKm - b.distKm;
+          });
+      }
+
+      function getMyLiveAcceptedRequests() {
+        return state.requests.filter(r =>
+          r.recipientId === recipientId &&
+          r.status === 'accepted' &&
+          r.liveSharing &&
+          Number.isFinite(r.donorLiveLat) &&
+          Number.isFinite(r.donorLiveLng)
+        );
+      }
+
+      function renderMapMarkers(donors) {
+        if (!map || !mapLayerGroup || !liveRouteLayer) return;
+        mapLayerGroup.clearLayers();
+        liveRouteLayer.clearLayers();
+
+        const liveReqs = getMyLiveAcceptedRequests();
+        const liveDonorIds = new Set(liveReqs.map(r => r.donorId));
+
+        // Patient's approximate sector circle (green)
+        if (liveReqs.length === 0) {
+          L.circle([userLocation.lat, userLocation.lng], {
+            color: '#1B7A3E',
+            fillColor: '#1B7A3E',
+            fillOpacity: 0.14,
+            weight: 2,
+            radius: 650
+          }).bindPopup(el('div', {}, [
+            el('strong', { text: 'Patient Area: ' + userLocation.label }),
+            el('div', { text: 'Sorting matching donors by distance.' })
+          ])).addTo(mapLayerGroup);
+        }
+
+        // Public discovery donors (fuzzy radius circles — never exact GPS!)
+        for (const d of donors) {
+          if (liveDonorIds.has(d.id)) continue; // Live accepted donor gets exact tracking pin below
+          const isExact = d.matchType === 'exact' || d.matchType === 'all';
+          const color = isExact ? '#C62828' : '#1D4ED8';
+
+          const popupNode = el('div', { style: 'min-width:175px;font-family:system-ui,sans-serif;' }, [
+            el('div', { style: 'font-weight:800;font-size:1rem;color:#1E293B;', text: `${d.name} (${d.bloodGroup})` }),
+            el('div', { style: 'font-size:0.85rem;color:#475569;margin:4px 0;', text: `Sector: ${d.sector} · ${formatDistanceApprox(d.distKm)}` }),
+            el('div', { style: 'font-size:0.78rem;color:#475569;margin-bottom:8px;', text: 'Approximate zone. Live location unlocks after Accept.' }),
+            el('button', {
+              type: 'button',
+              className: 'btn btn-primary btn-sm',
+              style: 'width:100%;',
+              text: 'Request Blood',
+              onClick: () => openRequestModal(d.id)
+            })
+          ]);
+
+          L.circle([d.approxLat, d.approxLng], {
+            color,
+            fillColor: color,
+            fillOpacity: 0.22,
+            weight: 2,
+            radius: 600
+          }).bindPopup(popupNode).addTo(mapLayerGroup);
+        }
+
+        // Render Accepted Live Tracking Routes (dashed line + exact moving markers!)
+        const banner = $('liveBanner');
+        if (liveReqs.length > 0) {
+          const primary = liveReqs[0];
+          const pLat = Number.isFinite(primary.recipientLat) ? primary.recipientLat : userLocation.lat;
+          const pLng = Number.isFinite(primary.recipientLng) ? primary.recipientLng : userLocation.lng;
+          const dist = haversineKm(primary.donorLiveLat, primary.donorLiveLng, pLat, pLng);
+
+          banner.classList.remove('hidden');
+          const textWrap = $('liveBannerText');
+          clearNode(textWrap);
+          textWrap.appendChild(el('span', { className: 'live-dot' }));
+          textWrap.appendChild(el('strong', { text: `LIVE: ${primary.donorName} ` }));
+          textWrap.appendChild(document.createTextNode(`is ${formatDistanceApprox(dist)} away (${estimateDriveMins(dist)}) · ${primary.liveMode === 'sim' ? 'Simulated Move' : 'Live GPS'} · ${formatTimeAgo(primary.liveUpdatedAt)}`));
+
+          $('zoomLiveBtn').onclick = () => fitLiveBounds(primary);
+
+          for (const r of liveReqs) {
+            const rLat = Number.isFinite(r.recipientLat) ? r.recipientLat : userLocation.lat;
+            const rLng = Number.isFinite(r.recipientLng) ? r.recipientLng : userLocation.lng;
+            const dKm = haversineKm(r.donorLiveLat, r.donorLiveLng, rLat, rLng);
+
+            // Dashed route connecting Donor <-> Patient
+            L.polyline([[r.donorLiveLat, r.donorLiveLng], [rLat, rLng]], {
+              color: '#C62828',
+              weight: 4,
+              dashArray: '9, 9',
+              opacity: 0.9
+            }).addTo(liveRouteLayer);
+
+            // Donor Live Pin (static HTML string — zero user data)
+            const donorIcon = L.divIcon({
+              className: '',
+              html: '<div class="live-pin live-pin-donor">DONOR LIVE</div>',
+              iconSize: [88, 26],
+              iconAnchor: [44, 13]
+            });
+
+            L.marker([r.donorLiveLat, r.donorLiveLng], { icon: donorIcon })
+              .bindPopup(el('div', {}, [
+                el('strong', { text: `${r.donorName} (${r.bloodGroup}) — LIVE` }),
+                el('div', { text: `${formatDistanceApprox(dKm)} from ${r.sector} · ${estimateDriveMins(dKm)}` })
+              ]))
+              .addTo(liveRouteLayer);
+
+            // Patient Destination Pin (static HTML string — zero user data)
+            const patientIcon = L.divIcon({
+              className: '',
+              html: '<div class="live-pin live-pin-patient">PATIENT</div>',
+              iconSize: [70, 26],
+              iconAnchor: [35, 13]
+            });
+
+            L.marker([rLat, rLng], { icon: patientIcon })
+              .bindPopup(el('div', {}, [
+                el('strong', { text: `${r.hospital} (${r.sector})` }),
+                el('div', { text: 'Destination for blood request' })
+              ]))
+              .addTo(liveRouteLayer);
+          }
+        } else {
+          banner.classList.add('hidden');
+        }
+      }
+
+      function renderDonorList(donors) {
+        const container = $('donorList');
+        clearNode(container);
+        $('donorCountLabel').textContent = `${donors.length} found`;
+
+        if (!donors.length) {
+          container.appendChild(el('div', { className: 'empty-state', text: 'No available donors match this filter right now. Enable compatible donors or change blood group.' }));
+          return;
+        }
+
+        for (const d of donors) {
+          const elig = calcEligibility(d.lastDonation);
+          const matchBadge = d.matchType === 'exact'
+            ? el('span', { className: 'pill pill-exact', text: 'Exact Match' })
+            : d.matchType === 'compatible'
+              ? el('span', { className: 'pill pill-compat', text: 'Compatible' })
+              : el('span', { className: 'pill pill-ok', text: 'Available' });
+
+          container.appendChild(el('article', { className: 'item-card' }, [
+            el('div', { className: 'item-top' }, [
+              el('div', { className: 'donor-identity' }, [
+                el('div', { className: 'bg-badge', text: d.bloodGroup }),
+                el('div', {}, [
+                  el('div', { style: 'font-weight:800;font-size:1.02rem;' }, [
+                    document.createTextNode(d.name + ' '),
+                    d.isDemo ? el('span', { className: 'pill pill-warn', text: 'DEMO' }) : null
+                  ]),
+                  el('div', { className: 'meta-line', text: `Sector ${d.sector} · ${formatDistanceApprox(d.distKm)} away` }),
+                  el('div', { className: 'meta-line', text: `Verified: ${d.lastVerifiedAt || 'Recent'}` })
+                ])
+              ]),
+              matchBadge
+            ]),
+            !elig.eligible ? el('div', { className: 'pill pill-warn', text: `Cooldown: ~${elig.daysLeft}d left` }) : null,
+            el('div', { className: 'lock-box', text: 'Phone & exact live GPS locked. Both unlock only after donor accepts.' }),
+            el('div', { className: 'actions-row' }, [
+              el('button', { type: 'button', className: 'btn btn-primary btn-sm', text: 'Send Request', onClick: () => openRequestModal(d.id) }),
+              el('button', { type: 'button', className: 'btn btn-secondary btn-sm', text: 'Report', onClick: () => openReportModal('donor', d.id, d.name) })
+            ])
+          ]));
+        }
+      }
+
+      function statusBadge(status) {
+        const mapStyles = {
+          pending:   ['pill pill-warn', 'Pending'],
+          accepted:  ['pill pill-ok', 'Accepted'],
+          declined:  ['pill pill-neutral', 'Declined'],
+          cancelled: ['pill pill-neutral', 'Cancelled'],
+          fulfilled: ['pill pill-exact', 'Fulfilled']
+        };
+        const [cls, txt] = mapStyles[status] || ['pill pill-neutral', status];
+        return el('span', { className: cls, text: txt });
+      }
+
+      function renderMyRequests(triggerAlert = false) {
+        const box = $('myRequestsList');
+        clearNode(box);
+        const mine = state.requests
+          .filter(r => r.recipientId === recipientId)
+          .sort((a, b) => b.createdAt - a.createdAt);
+
+        if (!mine.length) {
+          box.appendChild(el('div', { className: 'empty-state', text: 'No requests sent yet in this tab. Try clicking "Send Request" on Zeeshan F. (F-7) above!' }));
+          return;
+        }
+
+        for (const r of mine) {
+          const donor = state.donors.find(d => d.id === r.donorId);
+          const isUnlocked = r.status === 'accepted';
+          const contactPhone = isUnlocked ? (donor ? donor.phone : r.donorPhoneSnapshot) : null;
+          const hasLive = isUnlocked && r.liveSharing && Number.isFinite(r.donorLiveLat) && Number.isFinite(r.donorLiveLng);
+          const pLat = Number.isFinite(r.recipientLat) ? r.recipientLat : userLocation.lat;
+          const pLng = Number.isFinite(r.recipientLng) ? r.recipientLng : userLocation.lng;
+          const liveDist = hasLive ? haversineKm(r.donorLiveLat, r.donorLiveLng, pLat, pLng) : null;
+
+          if (hasLive && triggerAlert && !seenLiveShares.has(r.id)) {
+            seenLiveShares.add(r.id);
+            showToast(`${r.donorName} started sharing live location! Distance: ${formatDistanceApprox(liveDist)}.`);
+            playSoftBeep();
+          }
+          if (!hasLive) seenLiveShares.delete(r.id);
+
+          box.appendChild(el('article', { className: `item-card urgency-${r.urgency}` }, [
+            el('div', { className: 'item-top' }, [
+              el('div', {}, [
+                el('strong', { text: `${r.bloodGroup} (${r.units} unit${r.units > 1 ? 's' : ''}) → ${r.donorName}` }),
+                el('div', { className: 'meta-line', text: `${r.hospital} (${r.sector}) · Urgency: ${r.urgency.toUpperCase()}` }),
+                r.note ? el('div', { className: 'meta-line', text: `Note: ${r.note}` }) : null
+              ]),
+              statusBadge(r.status)
+            ]),
+            isUnlocked && contactPhone
+              ? el('div', { className: 'unlock-box' }, [
+                  el('strong', { text: 'Contact Unlocked! ' }),
+                  document.createTextNode(`${r.donorName}: ${contactPhone}`),
+                  el('div', { className: 'actions-row', style: 'margin-top:8px;' }, [
+                    el('a', { href: buildTelHref(contactPhone), className: 'btn btn-success btn-sm', text: 'Call Donor' }),
+                    el('a', {
+                      href: buildWhatsAppHref(contactPhone, `Assalam-o-Alaikum ${r.donorName}, I sent a ${r.bloodGroup} blood request via BloodLink for ${r.hospital} (${r.sector}).`),
+                      target: '_blank',
+                      rel: 'noopener noreferrer',
+                      className: 'btn btn-secondary btn-sm',
+                      text: 'WhatsApp'
+                    })
+                  ])
+                ])
+              : r.status === 'pending'
+                ? el('div', { className: 'lock-box', text: 'Waiting for donor acceptance. Contact & live location remain hidden until Accept.' })
+                : null,
+            hasLive
+              ? el('div', { className: 'live-track-box' }, [
+                  el('span', { className: 'live-dot' }),
+                  el('strong', { text: `Live Location Active — ${formatDistanceApprox(liveDist)} away (${estimateDriveMins(liveDist)})` }),
+                  el('div', { className: 'meta-line', style: 'color:#1E3A8A;margin-top:3px;', text: `Mode: ${r.liveMode === 'sim' ? 'Simulated Movement' : 'Real GPS'} · Updated ${formatTimeAgo(r.liveUpdatedAt)}` }),
+                  el('div', { className: 'actions-row', style: 'margin-top:8px;' }, [
+                    el('button', { type: 'button', className: 'btn btn-info btn-sm', text: 'Track Live on Map', onClick: () => fitLiveBounds(r) }),
+                    el('a', {
+                      href: buildGoogleMapsDirectionsHref(r.donorLiveLat, r.donorLiveLng, pLat, pLng),
+                      target: '_blank',
+                      rel: 'noopener noreferrer',
+                      className: 'btn btn-secondary btn-sm',
+                      text: 'Google Maps Route'
+                    })
+                  ])
+                ])
+              : isUnlocked
+                ? el('div', { className: 'lock-box', text: 'Donor accepted! Waiting for donor to tap "Share Live GPS" or "Simulate Live Move" on their dashboard.' })
+                : null,
+            el('div', { className: 'actions-row' }, [
+              r.status === 'pending'
+                ? el('button', { type: 'button', className: 'btn btn-danger-outline btn-sm', text: 'Cancel Request', onClick: () => updateRequestStatus(r.id, 'cancelled') })
+                : null,
+              r.status === 'accepted'
+                ? el('button', { type: 'button', className: 'btn btn-primary btn-sm', text: 'Mark Fulfilled', onClick: () => updateRequestStatus(r.id, 'fulfilled') })
+                : null,
+              el('button', { type: 'button', className: 'btn btn-secondary btn-sm', text: 'Report', onClick: () => openReportModal('request', r.id, r.donorName) })
+            ])
+          ]));
+        }
+      }
+
+      /* =====================================================================
+         9. DONOR DASHBOARD RENDERING (TAB 2)
+         ===================================================================== */
+      function renderDonorDashboard(triggerAlertIfIncreased = false) {
+        const select = $('demoDonorSelect');
+        clearNode(select);
+
+        if (!state.donors.length) {
+          select.appendChild(el('option', { value: '', text: 'No donors registered' }));
+          $('donorProfileCard').classList.add('hidden');
+          $('incomingSection').classList.add('hidden');
+          $('incomingBadge').classList.add('hidden');
+          return;
+        }
+
+        let activeId = getActiveDonorId();
+        if (!state.donors.some(d => d.id === activeId)) {
+          activeId = state.donors[0].id;
+          setActiveDonorId(activeId);
+        }
+
+        for (const d of state.donors) {
+          const opt = el('option', {
+            value: d.id,
+            text: `${d.name} (${d.bloodGroup}) — ${d.sector}${d.isDemo ? ' [DEMO]' : ''}`
+          });
+          if (d.id === activeId) opt.selected = true;
+          select.appendChild(opt);
+        }
+
+        const active = state.donors.find(d => d.id === activeId);
+        if (!active) return;
+
+        $('donorProfileCard').classList.remove('hidden');
+        $('incomingSection').classList.remove('hidden');
+        $('activeDonorAvatar').textContent = active.bloodGroup;
+        $('activeDonorName').textContent = `${active.name}${active.isDemo ? ' [DEMO]' : ''}`;
+        $('activeDonorMeta').textContent = `Sector ${active.sector} · Verified: ${active.lastVerifiedAt || 'Today'} · Live GPS opt-in only`;
+
+        $('availabilityToggle').checked = Boolean(active.available);
+        $('availabilityLabel').textContent = active.available ? I18N[lang].availableText : I18N[lang].unavailableText;
+
+        const elig = calcEligibility(active.lastDonation);
+        const banner = $('eligibilityBanner');
+        banner.className = 'alert-inline ' + (elig.eligible ? 'alert-ok' : 'alert-warn');
+        banner.textContent = elig.text;
+
+        const incoming = state.requests
+          .filter(r => r.donorId === active.id)
+          .sort((a, b) => b.createdAt - a.createdAt);
+
+        const pendingCount = incoming.filter(r => r.status === 'pending').length;
+        const badge = $('incomingBadge');
+        if (pendingCount > 0) {
+          badge.textContent = String(pendingCount);
+          badge.classList.remove('hidden');
+        } else {
+          badge.classList.add('hidden');
+        }
+
+        if (triggerAlertIfIncreased && pendingCount > lastPendingCount) {
+          showToast(`New blood request received for ${active.name}!`);
+          playSoftBeep();
+        }
+        lastPendingCount = pendingCount;
+
+        $('incomingCountText').textContent = `${incoming.length} total (${pendingCount} pending)`;
+
+        const list = $('incomingRequestsList');
+        clearNode(list);
+        if (!incoming.length) {
+          list.appendChild(el('div', {
+            className: 'empty-state',
+            text: `No requests yet for ${active.name}. Go to "Find Blood" in Tab 1 and send a request to ${active.name} (${active.sector})!`
+          }));
+          return;
+        }
+
+        for (const r of incoming) {
+          const isUnlocked = r.status === 'accepted';
+          const pLat = Number.isFinite(r.recipientLat) ? r.recipientLat : SECTORS[r.sector]?.lat || SECTORS['I-8'].lat;
+          const pLng = Number.isFinite(r.recipientLng) ? r.recipientLng : SECTORS[r.sector]?.lng || SECTORS['I-8'].lng;
+          const origLat = Number.isFinite(r.donorLiveLat) ? r.donorLiveLat : active.approxLat;
+          const origLng = Number.isFinite(r.donorLiveLng) ? r.donorLiveLng : active.approxLng;
+
+          list.appendChild(el('article', { className: `item-card urgency-${r.urgency}` }, [
+            el('div', { className: 'item-top' }, [
+              el('div', {}, [
+                el('strong', { text: `${r.bloodGroup} needed · ${r.units} unit${r.units > 1 ? 's' : ''} (${r.urgency.toUpperCase()})` }),
+                el('div', { className: 'meta-line', text: `Patient: ${r.recipientName} · ${r.hospital} (${r.sector})` }),
+                r.note ? el('div', { className: 'meta-line', text: `Note: ${r.note}` }) : null
+              ]),
+              statusBadge(r.status)
+            ]),
+            isUnlocked
+              ? el('div', { className: 'unlock-box' }, [
+                  el('strong', { text: 'Accepted — Patient Contact: ' }),
+                  document.createTextNode(`${r.recipientName}: ${r.recipientPhone}`),
+                  el('div', { className: 'actions-row', style: 'margin-top:8px;' }, [
+                    el('a', { href: buildTelHref(r.recipientPhone), className: 'btn btn-success btn-sm', text: 'Call Requester' }),
+                    el('a', {
+                      href: buildWhatsAppHref(r.recipientPhone, `Assalam-o-Alaikum ${r.recipientName}, I accepted your ${r.bloodGroup} blood request on BloodLink for ${r.hospital}.`),
+                      target: '_blank',
+                      rel: 'noopener noreferrer',
+                      className: 'btn btn-secondary btn-sm',
+                      text: 'WhatsApp'
+                    }),
+                    el('a', {
+                      href: buildGoogleMapsDirectionsHref(origLat, origLng, pLat, pLng),
+                      target: '_blank',
+                      rel: 'noopener noreferrer',
+                      className: 'btn btn-secondary btn-sm',
+                      text: `Directions to ${r.sector}`
+                    })
+                  ])
+                ])
+              : r.status === 'pending'
+                ? el('div', { className: 'lock-box', text: 'Accept first to unlock mutual phone numbers and live location controls.' })
+                : null,
+            isUnlocked
+              ? el('div', { className: 'live-track-box' }, [
+                  r.liveSharing
+                    ? el('div', {}, [
+                        el('span', { className: 'live-dot' }),
+                        el('strong', { text: `Sharing LIVE location (${r.liveMode === 'sim' ? 'Simulated Move' : 'Real GPS'}) — ${formatDistanceApprox(haversineKm(origLat, origLng, pLat, pLng))} left to ${r.sector}` })
+                      ])
+                    : el('div', { text: `Share your live location so ${r.recipientName} (${r.sector}) can track your arrival on the map:` }),
+                  el('div', { className: 'actions-row', style: 'margin-top:8px;' }, [
+                    el('button', { type: 'button', className: 'btn btn-primary btn-sm', text: 'Share Live GPS', onClick: () => startRealGpsSharing(r.id) }),
+                    el('button', { type: 'button', className: 'btn btn-info btn-sm', text: `Simulate Move → ${r.sector}`, onClick: () => startSimulatedMove(r.id) }),
+                    r.liveSharing
+                      ? el('button', { type: 'button', className: 'btn btn-danger-outline btn-sm', text: 'Stop Sharing', onClick: () => stopLiveSharing(r.id) })
+                      : null
+                  ])
+                ])
+              : null,
+            el('div', { className: 'actions-row' }, [
+              r.status === 'pending'
+                ? el('button', { type: 'button', className: 'btn btn-success btn-sm', text: 'Accept Request', onClick: () => updateRequestStatus(r.id, 'accepted') })
+                : null,
+              r.status === 'pending'
+                ? el('button', { type: 'button', className: 'btn btn-danger-outline btn-sm', text: 'Decline', onClick: () => updateRequestStatus(r.id, 'declined') })
+                : null,
+              r.status === 'accepted'
+                ? el('button', { type: 'button', className: 'btn btn-primary btn-sm', text: 'Mark Fulfilled', onClick: () => updateRequestStatus(r.id, 'fulfilled') })
+                : null,
+              el('button', { type: 'button', className: 'btn btn-secondary btn-sm', text: 'Report', onClick: () => openReportModal('request', r.id, r.recipientName) })
+            ])
+          ]));
+        }
+      }
+
+      /* =====================================================================
+         10. GUIDE TAB (COMPATIBILITY, ELIGIBILITY, BANKS & MYTHS)
+         ===================================================================== */
+      function initGuideTab() {
+        const btnWrap = $('compatButtons');
+        clearNode(btnWrap);
+        for (const bg of BLOOD_GROUPS) {
+          btnWrap.appendChild(el('button', {
+            type: 'button',
+            className: 'bg-choice-btn',
+            text: bg,
+            'aria-pressed': bg === 'O-' ? 'true' : 'false',
+            onClick: () => selectCompatibilityGroup(bg)
+          }));
+        }
+        selectCompatibilityGroup('O-');
+
+        const checkWrap = $('eligibilityChecks');
+        clearNode(checkWrap);
+        ELIGIBILITY_ITEMS.forEach((labelTxt, idx) => {
+          const chk = el('input', { type: 'checkbox', id: 'eligChk_' + idx });
+          chk.addEventListener('change', updateEligibilitySummary);
+          checkWrap.appendChild(el('label', { className: 'checkbox-row', for: 'eligChk_' + idx }, [chk, el('span', { text: labelTxt })]));
+        });
+        updateEligibilitySummary();
+
+        const bankWrap = $('bloodBanksList');
+        clearNode(bankWrap);
+        for (const b of DEMO_BLOOD_BANKS) {
+          bankWrap.appendChild(el('article', { className: 'item-card' }, [
+            el('strong', { text: b.name }),
+            el('div', { className: 'meta-line', text: `${b.area} · ${b.hours}` }),
+            el('div', { className: 'meta-line', text: `Placeholder: ${b.phone}` })
+          ]));
+        }
+
+        const mythsWrap = $('mythsList');
+        clearNode(mythsWrap);
+        for (const m of MYTHS) {
+          mythsWrap.appendChild(el('details', { className: 'myth-item' }, [el('summary', { text: m.q }), el('p', { text: m.a })]));
+        }
+      }
+
+      function selectCompatibilityGroup(bg) {
+        for (const btn of $('compatButtons').querySelectorAll('button')) {
+          btn.setAttribute('aria-pressed', btn.textContent === bg ? 'true' : 'false');
+        }
+        $('compatSelected').textContent = bg;
+        const info = COMPATIBILITY[bg];
+        clearNode($('compatReceiveList'));
+        clearNode($('compatDonateList'));
+        for (const g of info.receive) $('compatReceiveList').appendChild(el('span', { className: 'compat-chip', text: g }));
+        for (const g of info.donate) $('compatDonateList').appendChild(el('span', { className: 'compat-chip', text: g }));
+        $('compatNote').textContent = info.note;
+      }
+
+      function updateEligibilitySummary() {
+        const boxes = $('eligibilityChecks').querySelectorAll('input[type="checkbox"]');
+        const checked = Array.from(boxes).filter(b => b.checked).length;
+        const out = $('eligibilityResult');
+        if (checked === boxes.length) {
+          out.className = 'alert-inline alert-ok';
+          out.textContent = 'Basic self-check criteria met! Medical staff will still run quick screening before donation.';
+        } else {
+          out.className = 'alert-inline alert-info';
+          out.textContent = `${checked} of ${boxes.length} criteria ticked. Consult hospital staff if unsure.`;
+        }
+      }
+
+      /* =====================================================================
+         11. MODALS & REQUEST MUTATIONS
+         ===================================================================== */
+      function openRequestModal(donorId) {
+        const donor = state.donors.find(d => d.id === donorId);
+        if (!donor) return;
+        selectedRequestDonorId = donor.id;
+
+        const chosenGroup = $('filterGroup').value;
+        $('reqBloodGroup').value = isValidBloodGroup(chosenGroup) ? chosenGroup : donor.bloodGroup;
+        $('reqSector').value = userLocation.label in SECTORS ? userLocation.label : 'I-8';
+        $('reqDonorSummary').textContent = `Requesting ${donor.name} (${donor.bloodGroup}, Sector ${donor.sector}). Phone & live location unlock only after Accept.`;
+        $('reqError').classList.add('hidden');
+        $('requestModal').hidden = false;
+        $('reqHospital').focus();
+      }
+
+      function closeRequestModal() { $('requestModal').hidden = true; selectedRequestDonorId = null; }
+
+      function openReportModal(targetType, targetId, label) {
+        reportTarget = { targetType, targetId };
+        $('reportTargetLabel').textContent = `Reporting ${targetType}: ${label}. Reports are kept private for review.`;
+        $('reportDetails').value = '';
+        $('reportError').classList.add('hidden');
+        $('reportModal').hidden = false;
+        $('reportReason').focus();
+      }
+
+      function closeReportModal() { $('reportModal').hidden = true; reportTarget = null; }
+
+      function updateRequestStatus(reqId, nextStatus) {
+        const req = state.requests.find(r => r.id === reqId);
+        if (!req) return;
+        if ((nextStatus === 'accepted' || nextStatus === 'declined' || nextStatus === 'cancelled') && req.status !== 'pending') return;
+        if (nextStatus === 'fulfilled' && req.status !== 'accepted') return;
+
+        req.status = nextStatus;
+        if (nextStatus === 'accepted') {
+          const donor = state.donors.find(d => d.id === req.donorId);
+          req.donorPhoneSnapshot = donor ? donor.phone : '';
+          req.acceptedAt = Date.now();
+        }
+        if (nextStatus === 'fulfilled' || nextStatus === 'cancelled' || nextStatus === 'declined') {
+          if (activeTrack.reqId === reqId) stopLocalTimers();
+          req.liveSharing = false;
+          req.donorLiveLat = null;
+          req.donorLiveLng = null;
+          req.liveUpdatedAt = null;
+          req.liveMode = '';
+        }
+        saveState(state);
+        renderAll(false);
+        showToast(`Request marked as ${nextStatus.toUpperCase()}.`);
+      }
+
+      /* =====================================================================
+         12. FULL RENDER & LANGUAGE SWITCHER
+         ===================================================================== */
+      function renderStats() {
+        $('statDonors').textContent = String(state.donors.filter(d => d.available).length);
+        $('statRequests').textContent = String(state.requests.filter(r => r.status === 'pending' || r.status === 'accepted').length);
+        $('statLive').textContent = String(state.requests.filter(r => r.status === 'accepted' && r.liveSharing).length);
+      }
+
+      function renderAll(triggerAlert = false) {
+        renderStats();
+        const donors = getFilteredDonors();
+        renderMapMarkers(donors);
+        renderDonorList(donors);
+        renderMyRequests(triggerAlert);
+        renderDonorDashboard(triggerAlert);
+      }
+
+      function switchTab(tabName) {
+        for (const t of ['find', 'donor', 'guide']) {
+          const active = t === tabName;
+          $('nav-' + t).setAttribute('aria-selected', active ? 'true' : 'false');
+          $('panel-' + t).hidden = !active;
+        }
+        if (tabName === 'find' && map) setTimeout(() => map.invalidateSize(), 120);
+      }
+
+      function applyLanguage() {
+        const t = I18N[lang];
+        $('langToggle').textContent = t.toggleBtn;
+        $('nav-find').textContent = t.navFind;
+        $('nav-donor').firstElementChild.textContent = t.navDonor;
+        $('nav-guide').textContent = t.navGuide;
+        $('heroTitle').textContent = t.heroTitle;
+        $('heroSubtitle').textContent = t.heroSubtitle;
+        $('heroFindBtn').textContent = t.heroFindBtn;
+        $('heroDonorBtn').textContent = t.heroDonorBtn;
+        $('statDonorsLabel').textContent = t.statDonors;
+        $('statRequestsLabel').textContent = t.statRequests;
+        $('statLiveLabel').textContent = t.statLive;
+        $('searchTitle').textContent = t.searchTitle;
+        $('privacyHintPill').textContent = t.privacyHint;
+        $('labelFilterGroup').textContent = t.labelFilterGroup;
+        $('labelFilterSector').textContent = t.labelFilterSector;
+        $('useGpsBtn').textContent = t.useGps;
+        $('clearFilterBtn').textContent = t.clearFilter;
+        $('labelCompatible').textContent = t.labelCompatible;
+        $('mapTitle').textContent = t.mapTitle;
+        $('listTitle').textContent = t.listTitle;
+        $('legExact').textContent = t.legExact;
+        $('legCompat').textContent = t.legCompat;
+        $('legYou').textContent = t.legYou;
+        $('legRoute').textContent = t.legRoute;
+        $('myReqTitle').textContent = t.myReqTitle;
+        $('myReqSub').textContent = t.myReqSub;
+        $('donorDashTitle').textContent = t.donorDashTitle;
+        $('labelDemoSwitch').textContent = t.labelDemoSwitch;
+        $('incomingTitle').textContent = t.incomingTitle;
+        $('compatTitle').textContent = t.compatTitle;
+        $('disclaimerBar').textContent = t.disclaimer;
+        renderDonorDashboard(false);
+      }
+
+      /* =====================================================================
+         13. EVENT LISTENERS
+         ===================================================================== */
+      function bindEvents() {
+        $('nav-find').addEventListener('click', () => switchTab('find'));
+        $('nav-donor').addEventListener('click', () => switchTab('donor'));
+        $('nav-guide').addEventListener('click', () => switchTab('guide'));
+        $('heroFindBtn').addEventListener('click', () => { switchTab('find'); $('panel-find').scrollIntoView({ behavior: 'smooth' }); });
+        $('heroDonorBtn').addEventListener('click', () => { switchTab('donor'); $('donorFormCard').scrollIntoView({ behavior: 'smooth' }); });
+
+        $('langToggle').addEventListener('click', () => {
+          lang = lang === 'en' ? 'ur' : 'en';
+          applyLanguage();
+          showToast(lang === 'ur' ? 'Roman Urdu mode active!' : 'English mode active!');
+        });
+
+        $('filterGroup').addEventListener('change', () => renderAll(false));
+        $('filterCompatible').addEventListener('change', () => renderAll(false));
+        $('filterSector').addEventListener('change', () => {
+          const sec = $('filterSector').value;
+          if (SECTORS[sec]) {
+            userLocation = { ...SECTORS[sec], label: sec };
+            $('mapCenterLabel').textContent = `Islamabad (Patient in ${sec})`;
+            $('gpsStatus').textContent = `Centered near Sector ${sec}.`;
+            if (map) map.setView([userLocation.lat, userLocation.lng], 12);
+            renderAll(false);
+          }
+        });
+
+        $('clearFilterBtn').addEventListener('click', () => {
+          $('filterGroup').value = 'ALL';
+          $('filterCompatible').checked = true;
+          $('filterSector').value = 'I-8';
+          userLocation = { ...SECTORS['I-8'], label: 'I-8' };
+          $('mapCenterLabel').textContent = 'Islamabad (Default: Patient in I-8)';
+          $('gpsStatus').textContent = '';
+          if (map) map.setView([33.694, 73.062], 12);
+          renderAll(false);
+        });
+
+        $('useGpsBtn').addEventListener('click', () => {
+          if (!navigator.geolocation) {
+            $('gpsStatus').textContent = 'GPS not supported on this browser. Please select your sector manually.';
+            return;
+          }
+          $('gpsStatus').textContent = 'Requesting location permission...';
+          navigator.geolocation.getCurrentPosition(
+            pos => {
+              const rounded = fuzzCoordinate(pos.coords.latitude, pos.coords.longitude, 'user');
+              userLocation = { lat: rounded.lat, lng: rounded.lng, label: 'Your GPS Area' };
+              $('gpsStatus').textContent = 'Location updated (rounded for privacy). Showing nearest matching donors.';
+              if (map) map.setView([userLocation.lat, userLocation.lng], 12);
+              renderAll(false);
+            },
+            () => { $('gpsStatus').textContent = 'Permission denied. Please choose your sector from the dropdown.'; },
+            { timeout: 8000 }
+          );
+        });
+
+        $('switchDonorBtn').addEventListener('click', () => {
+          setActiveDonorId($('demoDonorSelect').value);
+          renderDonorDashboard(false);
+          showToast('Switched active donor profile.');
+        });
+        $('demoDonorSelect').addEventListener('change', () => {
+          setActiveDonorId($('demoDonorSelect').value);
+          renderDonorDashboard(false);
+        });
+
+        $('availabilityToggle').addEventListener('change', () => {
+          const active = state.donors.find(d => d.id === getActiveDonorId());
+          if (!active) return;
+          active.available = $('availabilityToggle').checked;
+          saveState(state);
+          renderAll(false);
+          showToast(active.available ? 'You are now VISIBLE on the map.' : 'You are now HIDDEN from search & map.');
+        });
+
+        $('newDonorBtn').addEventListener('click', () => {
+          editingDonorId = null;
+          donorDraftCoords = null;
+          $('donorForm').reset();
+          $('donorFormTitle').textContent = 'Register as a Voluntary Donor';
+          $('saveDonorBtn').textContent = 'Save Donor Profile';
+          $('cancelEditBtn').classList.add('hidden');
+          $('donorFormError').classList.add('hidden');
+          $('donorFormCard').scrollIntoView({ behavior: 'smooth' });
+        });
+
+        $('editProfileBtn').addEventListener('click', () => {
+          const active = state.donors.find(d => d.id === getActiveDonorId());
+          if (!active) return;
+          editingDonorId = active.id;
+          donorDraftCoords = { lat: active.approxLat, lng: active.approxLng };
+          $('donorNameInput').value = active.name;
+          $('donorGroupInput').value = active.bloodGroup;
+          $('donorPhoneInput').value = active.phone;
+          $('donorSectorInput').value = active.sector in SECTORS ? active.sector : 'F-7';
+          $('donorLastDateInput').value = active.lastDonation || '';
+          $('donorConsentInput').checked = true;
+          $('donorFormTitle').textContent = 'Edit Donor Profile';
+          $('saveDonorBtn').textContent = 'Update Profile';
+          $('cancelEditBtn').classList.remove('hidden');
+          $('donorFormError').classList.add('hidden');
+          $('donorFormCard').scrollIntoView({ behavior: 'smooth' });
+        });
+
+        $('cancelEditBtn').addEventListener('click', () => {
+          editingDonorId = null;
+          donorDraftCoords = null;
+          $('donorForm').reset();
+          $('donorFormTitle').textContent = 'Register as a Voluntary Donor';
+          $('saveDonorBtn').textContent = 'Save Donor Profile';
+          $('cancelEditBtn').classList.add('hidden');
+        });
+
+        $('deleteProfileBtn').addEventListener('click', () => {
+          const activeId = getActiveDonorId();
+          const active = state.donors.find(d => d.id === activeId);
+          if (!active || !window.confirm(`Delete donor profile "${active.name}"?`)) return;
+          stopLocalTimers();
+          state.donors = state.donors.filter(d => d.id !== activeId);
+          for (const r of state.requests) {
+            if (r.donorId === activeId && (r.status === 'pending' || r.status === 'accepted')) {
+              r.status = 'cancelled';
+              r.liveSharing = false;
+              r.donorLiveLat = null;
+              r.donorLiveLng = null;
+            }
+          }
+          setActiveDonorId(state.donors[0] ? state.donors[0].id : '');
+          saveState(state);
+          renderAll(false);
+          showToast('Donor profile deleted.');
+        });
+
+        $('donorUseGpsBtn').addEventListener('click', () => {
+          if (!navigator.geolocation) {
+            $('donorGpsInfo').textContent = 'GPS unavailable — choose your sector from the list.';
+            return;
+          }
+          $('donorGpsInfo').textContent = 'Fetching & rounding location...';
+          navigator.geolocation.getCurrentPosition(
+            pos => {
+              donorDraftCoords = fuzzCoordinate(pos.coords.latitude, pos.coords.longitude, String(Date.now()));
+              $('donorGpsInfo').textContent = 'Approximate GPS zone captured (offset for public privacy).';
+            },
+            () => { $('donorGpsInfo').textContent = 'Permission denied — sector center will be used instead.'; },
+            { timeout: 8000 }
+          );
+        });
+
+        $('donorForm').addEventListener('submit', e => {
+          e.preventDefault();
+          const errBox = $('donorFormError');
+          errBox.classList.add('hidden');
+          const name = sanitizeText($('donorNameInput').value, 40);
+          const bloodGroup = $('donorGroupInput').value;
+          const phone = normalizePhone($('donorPhoneInput').value);
+          const sector = $('donorSectorInput').value;
+          const lastDonation = $('donorLastDateInput').value;
+          const consent = $('donorConsentInput').checked;
+
+          if (name.length < 2) { errBox.textContent = 'Enter a display name or initials (min 2 chars).'; errBox.classList.remove('hidden'); return; }
+          if (!isValidBloodGroup(bloodGroup)) { errBox.textContent = 'Invalid blood group.'; errBox.classList.remove('hidden'); return; }
+          if (!phone) { errBox.textContent = 'Enter a valid phone number (e.g., 0300-1234567).'; errBox.classList.remove('hidden'); return; }
+          if (!consent) { errBox.textContent = 'Check the consent & eligibility box to continue.'; errBox.classList.remove('hidden'); return; }
+
+          const baseSector = SECTORS[sector] || SECTORS['F-7'];
+          const today = new Date().toISOString().slice(0, 10);
+
+          if (editingDonorId) {
+            const target = state.donors.find(d => d.id === editingDonorId);
+            if (target) {
+              const fuzzy = donorDraftCoords || fuzzCoordinate(baseSector.lat, baseSector.lng, target.id + sector);
+              target.name = name; target.bloodGroup = bloodGroup; target.phone = phone;
+              target.sector = sector; target.approxLat = fuzzy.lat; target.approxLng = fuzzy.lng;
+              target.lastDonation = lastDonation; target.lastVerifiedAt = today;
+              saveState(state);
+              editingDonorId = null; donorDraftCoords = null;
+              $('donorFormTitle').textContent = 'Register as a Voluntary Donor';
+              $('saveDonorBtn').textContent = 'Save Donor Profile';
+              $('cancelEditBtn').classList.add('hidden');
+              renderAll(false);
+              showToast('Donor profile updated!');
+              return;
+            }
+          }
+
+          const newId = makeId('dnr');
+          const fuzzy = donorDraftCoords || fuzzCoordinate(baseSector.lat, baseSector.lng, newId);
+          state.donors.unshift({
+            id: newId, name, bloodGroup, sector, phone,
+            approxLat: fuzzy.lat, approxLng: fuzzy.lng,
+            lastDonation, lastVerifiedAt: today, available: true, isDemo: false
+          });
+          setActiveDonorId(newId);
+          donorDraftCoords = null;
+          $('donorForm').reset();
+          saveState(state);
+          renderAll(false);
+          showToast(`Welcome ${name}! Your approximate sector is live.`);
+        });
+
+        $('closeReqModalBtn').addEventListener('click', closeRequestModal);
+        $('cancelReqBtn').addEventListener('click', closeRequestModal);
+        $('requestModal').addEventListener('click', e => { if (e.target === $('requestModal')) closeRequestModal(); });
+
+        $('reqForm').addEventListener('submit', e => {
+          e.preventDefault();
+          const errBox = $('reqError');
+          errBox.classList.add('hidden');
+
+          const donor = state.donors.find(d => d.id === selectedRequestDonorId);
+          if (!donor) { errBox.textContent = 'Donor is no longer available.'; errBox.classList.remove('hidden'); return; }
+
+          const pendingByMe = state.requests.filter(r => r.recipientId === recipientId && r.status === 'pending').length;
+          if (pendingByMe >= MAX_ACTIVE_PENDING) {
+            errBox.textContent = `Limit reached: max ${MAX_ACTIVE_PENDING} pending requests at once.`;
+            errBox.classList.remove('hidden');
+            return;
+          }
+
+          const lastTs = Number(localStorage.getItem(COOLDOWN_KEY) || 0);
+          const remainingMs = COOLDOWN_MS - (Date.now() - lastTs);
+          if (remainingMs > 0) {
+            errBox.textContent = `Please wait ${Math.ceil(remainingMs / 1000)}s before sending another request.`;
+            errBox.classList.remove('hidden');
+            return;
+          }
+
+          const bloodGroup = $('reqBloodGroup').value;
+          const units = Math.max(1, Math.min(5, Number($('reqUnits').value) || 1));
+          const urgency = $('reqUrgency').value;
+          const sector = $('reqSector').value;
+          const hospital = sanitizeText($('reqHospital').value, 60);
+          const reqName = sanitizeText($('reqName').value, 40);
+          const phone = normalizePhone($('reqPhone').value);
+          const note = sanitizeText($('reqNote').value, 160);
+
+          if (!isValidBloodGroup(bloodGroup) || !['critical', 'urgent', 'standard'].includes(urgency)) {
+            errBox.textContent = 'Invalid request values.'; errBox.classList.remove('hidden'); return;
+          }
+          if (hospital.length < 3 || reqName.length < 2) {
+            errBox.textContent = 'Enter both Hospital Name and Your Name.'; errBox.classList.remove('hidden'); return;
+          }
+          if (!phone) {
+            errBox.textContent = 'Enter a valid phone number.'; errBox.classList.remove('hidden'); return;
+          }
+
+          const destCoords = SECTORS[sector] || userLocation;
+          state.requests.push({
+            id: makeId('req'),
+            recipientId,
+            recipientName: reqName,
+            recipientPhone: phone,
+            recipientLat: destCoords.lat,
+            recipientLng: destCoords.lng,
+            donorId: donor.id,
+            donorName: donor.name,
+            donorPhoneSnapshot: '',
+            bloodGroup, units, urgency, sector, hospital, note,
+            status: 'pending',
+            liveSharing: false,
+            donorLiveLat: null,
+            donorLiveLng: null,
+            liveUpdatedAt: null,
+            liveMode: '',
+            createdAt: Date.now()
+          });
+
+          try { localStorage.setItem(COOLDOWN_KEY, String(Date.now())); } catch {}
+          saveState(state);
+          closeRequestModal();
+          $('reqForm').reset();
+          renderAll(false);
+          showToast(`Request sent to ${donor.name} (${donor.sector})!`);
+        });
+
+        $('closeReportModalBtn').addEventListener('click', closeReportModal);
+        $('cancelReportBtn').addEventListener('click', closeReportModal);
+        $('reportModal').addEventListener('click', e => { if (e.target === $('reportModal')) closeReportModal(); });
+
+        $('reportForm').addEventListener('submit', e => {
+          e.preventDefault();
+          if (!reportTarget) return;
+          state.reports.push({
+            id: makeId('rpt'),
+            targetType: reportTarget.targetType,
+            targetId: reportTarget.targetId,
+            reason: sanitizeText($('reportReason').value, 30),
+            details: sanitizeText($('reportDetails').value, 200),
+            createdAt: Date.now()
+          });
+          saveState(state);
+          closeReportModal();
+          showToast('Report submitted privately.');
+        });
+
+        $('resetDemoBtn').addEventListener('click', () => {
+          if (!window.confirm('Reset all demo donors, requests, and live locations back to default?')) return;
+          stopLocalTimers();
+          try {
+            localStorage.removeItem(COOLDOWN_KEY);
+            sessionStorage.removeItem(SESSION_DONOR_KEY);
+          } catch {}
+          saveState(buildSeedState());
+          renderAll(false);
+          showToast('Demo data reset to fresh Islamabad defaults (I-8 & F-7 ready).');
+        });
+
+        document.addEventListener('keydown', e => {
+          if (e.key === 'Escape') {
+            if (!$('requestModal').hidden) closeRequestModal();
+            if (!$('reportModal').hidden) closeReportModal();
+          }
+        });
+
+        const handleExternalSync = () => {
+          state = loadState();
+          renderAll(true);
+        };
+        if (syncChannel) syncChannel.addEventListener('message', handleExternalSync);
+        window.addEventListener('storage', e => { if (e.key === STORAGE_KEY) handleExternalSync(); });
+        window.addEventListener('beforeunload', stopLocalTimers);
+      }
+
+      /* =====================================================================
+         14. BOOTSTRAP
+         ===================================================================== */
+      populateSectorSelect($('filterSector'), 'I-8');
+      populateSectorSelect($('donorSectorInput'), 'F-7');
+      populateSectorSelect($('reqSector'), 'I-8');
+      initMap();
+      initGuideTab();
+      bindEvents();
+      renderAll(false);
+    })();
+  </script>
+</body>
+</html>
